@@ -35,7 +35,7 @@ static int multimedia_startup(struct snd_pcm_substream *substream,
 	return 0;
 }
 
-static int fe_dai_probe(struct snd_soc_dai *dai)
+static int fe_dai_init_dapm(struct snd_soc_dai *dai, bool add_routes)
 {
 	struct snd_soc_dapm_route intercon;
 	struct snd_soc_dapm_context *dapm;
@@ -54,7 +54,8 @@ static int fe_dai_probe(struct snd_soc_dai *dai)
 		intercon.sink = dai->driver->playback.aif_name;
 		dev_dbg(dai->dev, "%s src %s sink %s\n",
 			   __func__, intercon.source, intercon.sink);
-		snd_soc_dapm_add_routes(dapm, &intercon, 1);
+		if (add_routes)
+			snd_soc_dapm_add_routes(dapm, &intercon, 1);
 		snd_soc_dapm_ignore_suspend(dapm, intercon.source);
 	}
 	if (dai->driver->capture.stream_name &&
@@ -65,10 +66,22 @@ static int fe_dai_probe(struct snd_soc_dai *dai)
 		intercon.source = dai->driver->capture.aif_name;
 		dev_dbg(dai->dev, "%s src %s sink %s\n",
 			   __func__, intercon.source, intercon.sink);
-		snd_soc_dapm_add_routes(dapm, &intercon, 1);
+		if (add_routes)
+			snd_soc_dapm_add_routes(dapm, &intercon, 1);
 		snd_soc_dapm_ignore_suspend(dapm, intercon.sink);
 	}
 	return 0;
+}
+
+static int fe_dai_probe(struct snd_soc_dai *dai)
+{
+	return fe_dai_init_dapm(dai, true);
+}
+
+static int fe_auxpcm_dai_probe(struct snd_soc_dai *dai)
+{
+	/* Keep the DAI and suspend flags when its routing widgets are absent. */
+	return fe_dai_init_dapm(dai, !IS_ENABLED(CONFIG_AUXPCM_DISABLE));
 }
 
 static struct snd_soc_dai_ops msm_fe_Multimedia_dai_ops = {
@@ -776,7 +789,7 @@ static struct snd_soc_dai_driver msm_fe_dais[] = {
 		},
 		.ops = &msm_fe_dai_ops,
 		.name = "AUXPCM_HOSTLESS",
-		.probe = fe_dai_probe,
+		.probe = fe_auxpcm_dai_probe,
 	},
 	{
 		.playback = {
@@ -791,7 +804,7 @@ static struct snd_soc_dai_driver msm_fe_dais[] = {
 		},
 		.ops = &msm_fe_dai_ops,
 		.name = "SEC_AUXPCM_RX_HOSTLESS",
-		.probe = fe_dai_probe,
+		.probe = fe_auxpcm_dai_probe,
 	},
 	{
 		.capture = {
@@ -806,7 +819,7 @@ static struct snd_soc_dai_driver msm_fe_dais[] = {
 		},
 		.ops = &msm_fe_dai_ops,
 		.name = "SEC_AUXPCM_TX_HOSTLESS",
-		.probe = fe_dai_probe,
+		.probe = fe_auxpcm_dai_probe,
 	},
 	{
 		.playback = {
