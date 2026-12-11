@@ -330,8 +330,12 @@ static int32_t aprv2_core_fn_q(struct apr_client_data *data, void *priv)
 		case AVCS_CMD_GET_FWK_VERSION:
 			pr_debug("%s: Cmd = AVCS_CMD_GET_FWK_VERSION status[%s]\n",
 				__func__, adsp_err_get_err_str(payload1[1]));
-			/* ADSP status to match Linux error standard */
-			q6core_lcl.adsp_status = -payload1[1];
+			if (payload1[1]) {
+				pr_err("%s: AVCS version query: DSP returned error[%s]\n",
+				       __func__, adsp_err_get_err_str(payload1[1]));
+				ret = adsp_err_get_lnx_err_code(payload1[1]);
+			}
+			q6core_lcl.adsp_status = ret;
 			if (payload1[1] == ADSP_EUNSUPPORTED)
 				q6core_lcl.q6core_avcs_ver_info.status =
 					VER_QUERY_UNSUPPORTED;
@@ -584,21 +588,8 @@ static int q6core_send_get_avcs_fwk_ver_cmd(void)
 		goto done;
 	}
 
-	if (q6core_lcl.adsp_status < 0) {
-		/*
-		 * adsp_err_get_err_str expects a positive value but we store
-		 * the DSP error as negative to match the Linux error standard.
-		 * Pass in the negated value so adsp_err_get_err_str returns
-		 * the correct string.
-		 */
-		pr_err("%s: DSP returned error[%s]\n", __func__,
-		       adsp_err_get_err_str(-q6core_lcl.adsp_status));
-		ret = adsp_err_get_lnx_err_code(-q6core_lcl.adsp_status);
-		goto done;
-	}
-
-	ret = 0;
-
+	/* Both AVCS reply paths now store Linux errnos. */
+	ret = q6core_lcl.adsp_status;
 done:
 	mutex_unlock(&q6core_lcl.cmd_lock);
 	return ret;
