@@ -812,7 +812,7 @@ static u16 msm_dai_q6_max_num_slot(int frame_rate)
 	}
 }
 
-static int msm_dai_q6_dai_add_route(struct snd_soc_dai *dai)
+static int msm_dai_q6_init_dapm(struct snd_soc_dai *dai, bool add_routes)
 {
 	struct snd_soc_dapm_route intercon;
 	struct snd_soc_dapm_context *dapm;
@@ -835,7 +835,8 @@ static int msm_dai_q6_dai_add_route(struct snd_soc_dai *dai)
 		intercon.sink = dai->driver->playback.stream_name;
 		dev_dbg(dai->dev, "%s: src %s sink %s\n",
 				__func__, intercon.source, intercon.sink);
-		snd_soc_dapm_add_routes(dapm, &intercon, 1);
+		if (add_routes)
+			snd_soc_dapm_add_routes(dapm, &intercon, 1);
 		snd_soc_dapm_ignore_suspend(dapm, intercon.sink);
 	}
 	if (dai->driver->capture.stream_name &&
@@ -846,10 +847,16 @@ static int msm_dai_q6_dai_add_route(struct snd_soc_dai *dai)
 		intercon.source = dai->driver->capture.stream_name;
 		dev_dbg(dai->dev, "%s: src %s sink %s\n",
 				__func__, intercon.source, intercon.sink);
-		snd_soc_dapm_add_routes(dapm, &intercon, 1);
+		if (add_routes)
+			snd_soc_dapm_add_routes(dapm, &intercon, 1);
 		snd_soc_dapm_ignore_suspend(dapm, intercon.source);
 	}
 	return 0;
+}
+
+static int msm_dai_q6_dai_add_route(struct snd_soc_dai *dai)
+{
+	return msm_dai_q6_init_dapm(dai, true);
 }
 
 static int msm_dai_q6_auxpcm_hw_params(
@@ -1405,7 +1412,8 @@ static int msm_dai_q6_aux_pcm_probe(struct snd_soc_dai *dai)
 						dai->name, dai_data->tx_pid,
 						(void *)dai_data);
 
-	rc = msm_dai_q6_dai_add_route(dai);
+	/* The AUXPCM AIF widgets are compiled out under this setting. */
+	rc = msm_dai_q6_init_dapm(dai, !IS_ENABLED(CONFIG_AUXPCM_DISABLE));
 	return rc;
 }
 
